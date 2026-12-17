@@ -2,6 +2,8 @@
 
 [![tests](https://github.com/DanielKuka/toolshop-pytest-playwright-automation/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/DanielKuka/toolshop-pytest-playwright-automation/actions/workflows/tests.yml)
 
+**[Live Allure report](https://danielkuka.github.io/toolshop-pytest-playwright-automation/)** (updated on every push to `main`)
+
 UI + API test automation framework for the demo shop
 [Practice Software Testing](https://practicesoftwaretesting.com) (open-source Angular + Laravel app).
 Locally the tests run against the public demo site; in CI they run against a copy of the app started in Docker.
@@ -73,6 +75,7 @@ What a run does:
 2. Starts the app with Docker Compose (API, UI, DB), migrates and seeds the database, waits until it is healthy.
 3. Runs the whole suite with `pytest -n 4 --reruns 1` against `localhost` - no shared site, no Cloudflare, no secrets.
 4. Uploads artifacts: Allure results always, Playwright traces + screenshots when something fails.
+5. On `main`, a second job builds the Allure report and publishes it to GitHub Pages (link at the top of this README).
 
 **Run it without cloning anything:** GitHub -> *Actions* -> *tests* -> *Run workflow*; optionally enter a marker
 (`smoke`, `api`, `ui`, `e2e`) to run a subset. Triggering a run needs write access to the repository; anyone can
