@@ -60,6 +60,15 @@ jobs:
         working-directory: toolshop
         run: docker compose -f docker-compose.prod.yml exec -T laravel-api php artisan migrate:fresh --seed --force
 
+      - name: Show container state
+        if: always()
+        working-directory: toolshop
+        run: |
+          docker compose -f docker-compose.prod.yml ps -a
+          echo "---- web logs"; docker compose -f docker-compose.prod.yml logs --tail=40 web
+          echo "---- api logs"; docker compose -f docker-compose.prod.yml logs --tail=40 laravel-api
+          echo "---- listening ports"; (ss -ltn || true)
+
       - name: Wait for API and UI
         run: |
           wait_for() { for i in $(seq 1 60); do curl -fsS -o /dev/null "$1" && return 0; echo "$1 not ready ($i/60)"; sleep 5; done; return 1; }
