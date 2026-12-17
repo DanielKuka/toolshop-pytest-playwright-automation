@@ -1,0 +1,9 @@
+# Overrides the upstream prod compose file for CI.
+# The prebuilt `testsmith/practice-software-testing-web` image is arm64-only (fails with
+# "exec format error" on x86 runners). It is just nginx + one vhost file, so build it from source instead.
+services:
+  web:
+    image: toolshop-web-local
+    build:
+      context: ./_docker
+      dockerfile: web.docker

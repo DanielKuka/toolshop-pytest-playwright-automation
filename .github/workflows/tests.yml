@@ -27,6 +27,8 @@ env:
   # Credentials seeded by the demo app itself (documented in its README) - used only for test-data teardown.
   ADMIN_EMAIL: admin@practicesoftwaretesting.com
   ADMIN_PASSWORD: welcome01
+  # prod compose file + our override (see ci/docker-compose.ci.yml); paths relative to ./toolshop
+  COMPOSE_FILE: docker-compose.prod.yml:docker-compose.ci.yml
 
 jobs:
   test:
@@ -45,35 +47,38 @@ jobs:
 
       - name: Start Toolshop (Docker)
         working-directory: toolshop
-        run: docker compose -f docker-compose.prod.yml up -d laravel-api angular-ui web mariadb
+        run: |
+          cp ../ci/docker-compose.ci.yml .
+          docker compose up -d --build laravel-api angular-ui web mariadb
 
       - name: Wait for database
         working-directory: toolshop
         run: |
           for i in $(seq 1 40); do
-            docker compose -f docker-compose.prod.yml exec -T mariadb mysqladmin ping -h localhost -u root -proot --silent && exit 0
+            docker compose exec -T mariadb mysqladmin ping -h localhost -u root -proot --silent && exit 0
             echo "db not ready ($i/40)"; sleep 3
           done
-          docker compose -f docker-compose.prod.yml logs mariadb; exit 1
+          docker compose logs mariadb; exit 1
 
       - name: Migrate and seed database
         working-directory: toolshop
-        run: docker compose -f docker-compose.prod.yml exec -T laravel-api php artisan migrate:fresh --seed --force
+        run: docker compose exec -T laravel-api php artisan migrate:fresh --seed --force
 
       - name: Show container state
         if: always()
         working-directory: toolshop
         run: |
-          docker compose -f docker-compose.prod.yml ps -a
-          echo "---- web logs"; docker compose -f docker-compose.prod.yml logs --tail=40 web
-          echo "---- api logs"; docker compose -f docker-compose.prod.yml logs --tail=40 laravel-api
+          docker compose ps -a
+          echo "---- web logs"; docker compose logs --tail=40 web
+          echo "---- api logs"; docker compose logs --tail=40 laravel-api
           echo "---- listening ports"; (ss -ltn || true)
 
       - name: Wait for API and UI
+        working-directory: toolshop
         run: |
           wait_for() { for i in $(seq 1 60); do curl -fsS -o /dev/null "$1" && return 0; echo "$1 not ready ($i/60)"; sleep 5; done; return 1; }
-          wait_for http://localhost:8091/status || { docker compose -f toolshop/docker-compose.prod.yml logs --tail=80; exit 1; }
-          wait_for http://localhost:4200 || { docker compose -f toolshop/docker-compose.prod.yml logs --tail=80 angular-ui; exit 1; }
+          wait_for http://localhost:8091/status || { docker compose logs --tail=80; exit 1; }
+          wait_for http://localhost:4200 || { docker compose logs --tail=80 angular-ui; exit 1; }
 
       - uses: actions/setup-python@v5
         with:
@@ -108,4 +113,4 @@ jobs:
       - name: Dump container logs on failure
         if: failure()
         working-directory: toolshop
-        run: docker compose -f docker-compose.prod.yml logs --tail=100
+        run: docker compose logs --tail=100
