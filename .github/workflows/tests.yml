@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       marker:
-        description: "pytest marker (smoke, api, ui, regression) - empty = everything"
+        description: "pytest marker (smoke, api, ui, e2e, regression) - empty = everything"
         required: false
         default: ""
 
@@ -15,15 +15,56 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The system under test runs INSIDE the job (Docker), so there is no dependency on a shared public site,
+  # no Cloudflare bot checks and no secrets. Upstream project is pinned to a commit for reproducible runs.
+  TOOLSHOP_REPO: testsmith-io/practice-software-testing
+  TOOLSHOP_REF: c78f7ed6bb0bd30ad1b3cbd91c5193210f404d1b
+  SPRINT: sprint5
+  DISABLE_LOGGING: "true"
+  UI_BASE_URL: http://localhost:4200
+  API_BASE_URL: http://localhost:8091
+  # Credentials seeded by the demo app itself (documented in its README) - used only for test-data teardown.
+  ADMIN_EMAIL: admin@practicesoftwaretesting.com
+  ADMIN_PASSWORD: welcome01
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
-      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout tests
+        uses: actions/checkout@v4
+
+      - name: Checkout system under test (pinned, run-only - not copied into this repo)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.TOOLSHOP_REPO }}
+          ref: ${{ env.TOOLSHOP_REF }}
+          path: toolshop
+
+      - name: Start Toolshop (Docker)
+        working-directory: toolshop
+        run: docker compose -f docker-compose.prod.yml up -d laravel-api angular-ui web mariadb
+
+      - name: Wait for database
+        working-directory: toolshop
+        run: |
+          for i in $(seq 1 40); do
+            docker compose -f docker-compose.prod.yml exec -T mariadb mysqladmin ping -h localhost -u root -proot --silent && exit 0
+            echo "db not ready ($i/40)"; sleep 3
+          done
+          docker compose -f docker-compose.prod.yml logs mariadb; exit 1
+
+      - name: Migrate and seed database
+        working-directory: toolshop
+        run: docker compose -f docker-compose.prod.yml exec -T laravel-api php artisan migrate:fresh --seed --force
+
+      - name: Wait for API and UI
+        run: |
+          wait_for() { for i in $(seq 1 60); do curl -fsS -o /dev/null "$1" && return 0; echo "$1 not ready ($i/60)"; sleep 5; done; return 1; }
+          wait_for http://localhost:8091/status || { docker compose -f toolshop/docker-compose.prod.yml logs --tail=80; exit 1; }
+          wait_for http://localhost:4200 || { docker compose -f toolshop/docker-compose.prod.yml logs --tail=80 angular-ui; exit 1; }
 
       - uses: actions/setup-python@v5
         with:
@@ -54,3 +95,8 @@ jobs:
           name: allure-results
           path: allure-results/
           if-no-files-found: ignore
+
+      - name: Dump container logs on failure
+        if: failure()
+        working-directory: toolshop
+        run: docker compose -f docker-compose.prod.yml logs --tail=100
