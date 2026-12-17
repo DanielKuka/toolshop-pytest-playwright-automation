@@ -1,0 +1,9 @@
+pytest>=8
+pytest-playwright>=0.7
+pytest-xdist>=3.6
+pytest-rerunfailures>=14
+allure-pytest>=2.13
+requests>=2.32
+pydantic>=2.8
+python-dotenv>=1.0
+faker>=30
