@@ -32,6 +32,33 @@ conftest.py   fixtures: api, user, token, auth_page (UI logged in without UI log
 - **Stable locators.** `get_by_test_id` mapped to the app's `data-test` attribute; web-first assertions, no sleeps.
 - **Markers:** `smoke`, `regression`, `api`, `ui`, `e2e`.
 
+## Quick start (new machine)
+Requirements: **Python 3.10+** and git. Nothing else - the target site is public.
+
+```bash
+git clone https://github.com/DanielKuka/toolshop-pytest-playwright-automation.git
+cd toolshop-pytest-playwright-automation
+
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+playwright install chromium
+
+pytest -n 4                        # full suite, ~20 s
+```
+Always run `pytest` from the activated `.venv` (a global pytest will not have the dependencies).
+
+**Optional - test-data cleanup.** Tests create users on the shared demo site. To have them deleted
+automatically at the end of the run, copy the env template (it contains the demo site's public admin login):
+```bash
+cp .env.example .env
+```
+Without `.env` the tests still pass; the users are just left behind (a warning is logged).
+
+**Known limitation.** The demo site sits behind Cloudflare, which can show a bot check to traffic from
+data-center IPs (e.g. CI runners). UI tests may fail there while API tests pass; from a normal
+home/office connection everything runs fine.
+
 ## Run
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
